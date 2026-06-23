@@ -39,6 +39,7 @@ export type LLMService = {
 const mapServiceTypeToDisplayName = new Map<string, string>([
     ['openai', 'OpenAI'],
     ['openaicompatible', 'OpenAI Compatible'],
+    ['deepseek', 'DeepSeek'],
     ['azure', 'Azure'],
     ['anthropic', 'Anthropic'],
     ['bedrock', 'AWS Bedrock'],
@@ -73,7 +74,7 @@ type ServiceFieldsProps = {
 const ServiceFields = (props: ServiceFieldsProps) => {
     const type = props.service.type;
     const intl = useIntl();
-    const isOpenAIType = type === 'openai' || type === 'openaicompatible' || type === 'azure' || type === 'cohere' || type === 'mistral' || type === 'scale';
+    const isOpenAIType = type === 'openai' || type === 'openaicompatible' || type === 'deepseek' || type === 'azure' || type === 'cohere' || type === 'mistral' || type === 'scale';
     const supportsResponsesAPIToggle = type === 'openaicompatible' || type === 'azure';
     const isCohere = type === 'cohere';
     const isMistral = type === 'mistral';
@@ -83,7 +84,7 @@ const ServiceFields = (props: ServiceFieldsProps) => {
     const [loadingModels, setLoadingModels] = useState(false);
     const [modelsFetchError, setModelsFetchError] = useState<string>('');
 
-    const supportsModelFetching = type === 'anthropic' || type === 'openai' || type === 'azure' || type === 'openaicompatible' || type === 'gemini' || type === 'vertex';
+    const supportsModelFetching = type === 'anthropic' || type === 'openai' || type === 'azure' || type === 'openaicompatible' || type === 'deepseek' || type === 'gemini' || type === 'vertex';
 
     useEffect(() => {
         if (type === 'openai' && !props.service.useResponsesAPI) {
@@ -180,6 +181,10 @@ const ServiceFields = (props: ServiceFieldsProps) => {
                         type: nextType,
                         apiKey: nextType === 'vertex' ? '' : props.service.apiKey,
                         useResponsesAPI: nextType === 'openai' ? true : props.service.useResponsesAPI,
+
+                        // [ariadna-fork] DeepSeek preset: prefill its OpenAI-compatible
+                        // base URL so model fetching works out of the box. Keep any custom URL.
+                        apiURL: nextType === 'deepseek' && !props.service.apiURL ? 'https://api.deepseek.com' : props.service.apiURL,
                     });
                 }}
             >
@@ -189,13 +194,14 @@ const ServiceFields = (props: ServiceFieldsProps) => {
                 <SelectionItemOption value='vertex'>{'Google Vertex AI'}</SelectionItemOption>
                 <SelectionItemOption value='bedrock'>{'AWS Bedrock'}</SelectionItemOption>
                 <SelectionItemOption value='openaicompatible'>{'OpenAI Compatible'}</SelectionItemOption>
+                <SelectionItemOption value='deepseek'>{'DeepSeek'}</SelectionItemOption>
                 <SelectionItemOption value='azure'>{'Azure'}</SelectionItemOption>
                 <SelectionItemOption value='cohere'>{'Cohere'}</SelectionItemOption>
                 <SelectionItemOption value='mistral'>{'Mistral'}</SelectionItemOption>
                 <SelectionItemOption value='scale'>{scaleAIToDisplayName(intl)}</SelectionItemOption>
                 <SelectionItemOption value='asage'>{'asksage (Experimental)'}</SelectionItemOption>
             </SelectionItem>
-            {(type === 'openaicompatible' || type === 'azure' || type === 'asage' || type === 'scale') && (
+            {(type === 'openaicompatible' || type === 'deepseek' || type === 'azure' || type === 'asage' || type === 'scale') && (
                 <TextItem
                     label={intl.formatMessage({defaultMessage: 'API URL'})}
                     value={props.service.apiURL}

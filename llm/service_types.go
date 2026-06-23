@@ -14,4 +14,7 @@ const (
 	ServiceTypeScale            = "scale"
 	ServiceTypeGemini           = "gemini"
 	ServiceTypeVertex           = "vertex"
+	// [ariadna-fork] DeepSeek is OpenAI-compatible; served via the OpenAI provider
+	// with a preset base URL (https://api.deepseek.com).
+	ServiceTypeDeepSeek = "deepseek"
 )

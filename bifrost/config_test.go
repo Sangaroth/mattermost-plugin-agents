@@ -23,6 +23,9 @@ func TestSupportsNativeTools(t *testing.T) {
 		{llm.ServiceTypeAnthropic, true},
 		{llm.ServiceTypeGemini, true},
 		{llm.ServiceTypeVertex, true},
+		// [ariadna-fork] DeepSeek maps to the OpenAI provider but never supports the
+		// Responses API, so it must not be treated as native-tool capable.
+		{llm.ServiceTypeDeepSeek, false},
 		{llm.ServiceTypeBedrock, false},
 		{llm.ServiceTypeCohere, false},
 		{llm.ServiceTypeMistral, false},
@@ -53,6 +56,10 @@ func TestFilterNativeToolsForServiceType(t *testing.T) {
 		{"Bedrock drops tools", llm.ServiceTypeBedrock, tools, []string{}},
 		{"Cohere drops tools", llm.ServiceTypeCohere, tools, []string{}},
 		{"Mistral drops tools", llm.ServiceTypeMistral, tools, []string{}},
+		// [ariadna-fork] A web_search toggle persisted from a prior OpenAI service must
+		// be stripped once the agent is switched to DeepSeek, otherwise the request is
+		// forced onto /v1/responses and 404s.
+		{"DeepSeek drops tools", llm.ServiceTypeDeepSeek, tools, []string{}},
 		{"nil tools stay nil", llm.ServiceTypeOpenAI, nil, nil},
 		{"empty tools stay empty", llm.ServiceTypeOpenAI, []string{}, []string{}},
 	}
@@ -76,6 +83,10 @@ func TestNewFromServiceConfigOpenAIForcesResponsesAPI(t *testing.T) {
 		{"OpenAI Compatible respects flag false", llm.ServiceTypeOpenAICompatible, false, false},
 		{"OpenAI Compatible respects flag true", llm.ServiceTypeOpenAICompatible, true, true},
 		{"Anthropic respects flag false", llm.ServiceTypeAnthropic, false, false},
+		// [ariadna-fork] DeepSeek never uses the Responses API, even if a stale
+		// UseResponsesAPI flag was carried over from a previous OpenAI service.
+		{"DeepSeek never uses Responses API", llm.ServiceTypeDeepSeek, false, false},
+		{"DeepSeek ignores stale Responses flag", llm.ServiceTypeDeepSeek, true, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -110,6 +121,7 @@ func TestNewFromServiceConfigFiltersNativeTools(t *testing.T) {
 		{"Bedrock drops native tools", llm.ServiceTypeBedrock, false},
 		{"Cohere drops native tools", llm.ServiceTypeCohere, false},
 		{"Mistral drops native tools", llm.ServiceTypeMistral, false},
+		{"DeepSeek drops native tools", llm.ServiceTypeDeepSeek, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -131,6 +143,29 @@ func TestNewFromServiceConfigFiltersNativeTools(t *testing.T) {
 			} else {
 				assert.Equal(t, []string{}, llmInstance.enabledNativeTools)
 			}
+		})
+	}
+}
+
+// [ariadna-fork] DeepSeek is a preset over the OpenAI provider: its base URL is
+// defaulted when the admin leaves it blank, and a custom URL is respected.
+func TestResolveBaseURL(t *testing.T) {
+	tests := []struct {
+		name        string
+		serviceType string
+		apiURL      string
+		want        string
+	}{
+		{"DeepSeek blank gets default", llm.ServiceTypeDeepSeek, "", "https://api.deepseek.com"},
+		{"DeepSeek custom URL respected", llm.ServiceTypeDeepSeek, "https://proxy.internal/ds", "https://proxy.internal/ds"},
+		{"DeepSeek trailing /v1 stripped", llm.ServiceTypeDeepSeek, "https://api.deepseek.com/v1", "https://api.deepseek.com"},
+		{"OpenAICompatible blank stays blank", llm.ServiceTypeOpenAICompatible, "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			provider, err := MapServiceTypeToProvider(tt.serviceType)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, resolveBaseURL(provider, tt.serviceType, tt.apiURL))
 		})
 	}
 }

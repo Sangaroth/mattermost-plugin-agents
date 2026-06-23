@@ -207,6 +207,10 @@ func IsValidService(service ServiceConfig) bool {
 		return service.APIKey != ""
 	case ServiceTypeOpenAICompatible:
 		return service.APIURL != ""
+	case ServiceTypeDeepSeek:
+		// [ariadna-fork] DeepSeek preset: base URL is defaulted when blank
+		// (see bifrost.resolveBaseURL), so only the API key is mandatory.
+		return service.APIKey != ""
 	case ServiceTypeAzure:
 		return service.APIKey != "" && service.APIURL != ""
 	case ServiceTypeAnthropic:

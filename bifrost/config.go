@@ -13,6 +13,10 @@ import (
 	"github.com/mattermost/mattermost-plugin-agents/llm"
 )
 
+// deepSeekBaseURL is the default OpenAI-compatible endpoint for the DeepSeek preset
+// service type. Bifrost appends /v1/chat/completions, which DeepSeek accepts. [ariadna-fork]
+const deepSeekBaseURL = "https://api.deepseek.com"
+
 // MapServiceTypeToProvider maps our service type strings to Bifrost provider constants.
 func MapServiceTypeToProvider(serviceType string) (schemas.ModelProvider, error) {
 	switch serviceType {
@@ -20,6 +24,8 @@ func MapServiceTypeToProvider(serviceType string) (schemas.ModelProvider, error)
 		return schemas.OpenAI, nil
 	case llm.ServiceTypeOpenAICompatible:
 		return schemas.OpenAI, nil // Uses OpenAI with custom base URL
+	case llm.ServiceTypeDeepSeek:
+		return schemas.OpenAI, nil // [ariadna-fork] OpenAI-compatible, preset base URL
 	case llm.ServiceTypeAzure:
 		return schemas.Azure, nil
 	case llm.ServiceTypeAnthropic:
@@ -44,6 +50,16 @@ func MapServiceTypeToProvider(serviceType string) (schemas.ModelProvider, error)
 // and the effective-behavior checks used by built-in Mattermost tools so that
 // built-in fallbacks do not get suppressed when native tools would be stripped.
 func SupportsNativeTools(serviceType string) bool {
+	// [ariadna-fork] DeepSeek is a preset served through the OpenAI provider for wire
+	// compatibility, but it does not implement the OpenAI Responses API
+	// (llm.ServiceUsesResponsesAPI returns false for it). Native tools require the
+	// Responses API, so DeepSeek can never support them. Without this guard, mapping it
+	// to the OpenAI provider lets a web_search toggle persisted from a prior OpenAI
+	// service survive filtering, force shouldUseResponsesAPI=true, and route every
+	// request to /v1/responses — which DeepSeek answers with 404.
+	if serviceType == llm.ServiceTypeDeepSeek {
+		return false
+	}
 	provider, err := MapServiceTypeToProvider(serviceType)
 	if err != nil {
 		return false
@@ -92,7 +108,8 @@ func NewFromServiceConfig(serviceConfig llm.ServiceConfig, botConfig llm.BotConf
 	}
 
 	// Don't fill in per-provider defaults here; bifrost has its own and they drift.
-	apiURL := normalizeOpenAIBaseURL(provider, serviceConfig.APIURL)
+	// Exception: preset service types (DeepSeek) default their base URL — see resolveBaseURL.
+	apiURL := resolveBaseURL(provider, serviceConfig.Type, serviceConfig.APIURL)
 	enabledNativeTools := filterNativeToolsForServiceType(serviceConfig.Type, botConfig.EnabledNativeTools)
 
 	cfg := Config{
@@ -128,6 +145,17 @@ func NewFromServiceConfig(serviceConfig llm.ServiceConfig, botConfig llm.BotConf
 	return New(cfg)
 }
 
+// resolveBaseURL applies preset defaults for service types that are thin presets over
+// another provider, then normalizes the URL. Currently only DeepSeek: it is served via
+// the OpenAI provider, so when the admin leaves the URL blank we default it to the
+// DeepSeek endpoint. [ariadna-fork]
+func resolveBaseURL(provider schemas.ModelProvider, serviceType, apiURL string) string {
+	if serviceType == llm.ServiceTypeDeepSeek && apiURL == "" {
+		apiURL = deepSeekBaseURL
+	}
+	return normalizeOpenAIBaseURL(provider, apiURL)
+}
+
 // normalizeOpenAIBaseURL strips a trailing /v1 suffix from API URLs for OpenAI-type providers.
 // Bifrost constructs full request paths starting with /v1/ (e.g., /v1/chat/completions,
 // /v1/responses), so the base URL must not include a /v1 suffix. This maintains backward
@@ -146,6 +174,7 @@ func IsSupported(serviceType string) bool {
 	switch serviceType {
 	case llm.ServiceTypeOpenAI,
 		llm.ServiceTypeOpenAICompatible,
+		llm.ServiceTypeDeepSeek,
 		llm.ServiceTypeAzure,
 		llm.ServiceTypeAnthropic,
 		llm.ServiceTypeBedrock,

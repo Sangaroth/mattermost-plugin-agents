@@ -239,6 +239,25 @@ func TestIsValidService(t *testing.T) {
 			want: false,
 		},
 		{
+			// [ariadna-fork] DeepSeek preset: URL is defaulted, only API key is required.
+			name: "Valid DeepSeek service with API key (URL defaulted)",
+			service: ServiceConfig{
+				ID:     "service-ds",
+				Type:   ServiceTypeDeepSeek,
+				APIKey: "sk-deepseek",
+			},
+			want: true,
+		},
+		{
+			name: "DeepSeek service missing API key",
+			service: ServiceConfig{
+				ID:     "service-ds",
+				Type:   ServiceTypeDeepSeek,
+				APIKey: "",
+			},
+			want: false,
+		},
+		{
 			name: "Valid OpenAI Compatible service with API URL",
 			service: ServiceConfig{
 				ID:     "service-2",

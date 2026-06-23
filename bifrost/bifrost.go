@@ -565,6 +565,11 @@ func (b *LLM) streamChat(request llm.CompletionRequest, cfg llm.LanguageModelCon
 	var reasoningSignature string
 	var reasoningComplete bool
 
+	// [ariadna-fork] Splits a leading inline <think>...</think> block out of the
+	// content stream (DeepSeek surfaced via Bifrost emits reasoning that way on the
+	// Chat Completions path) and routes it to reasoning instead of the post body.
+	var thinkF thinkFilter
+
 	// Watchdog timer for streaming timeout
 	watchdog := make(chan struct{})
 	var watchdogMu sync.Mutex
@@ -618,20 +623,32 @@ func (b *LLM) streamChat(request llm.CompletionRequest, cfg llm.LanguageModelCon
 				if choice.ChatStreamResponseChoice != nil && choice.Delta != nil && choice.Delta.Content != nil {
 					content := *choice.Delta.Content
 					if content != "" {
-						// Emit reasoning end before first text if we have accumulated reasoning
-						if !reasoningComplete && reasoningBuffer.Len() > 0 {
+						// [ariadna-fork] Route a leading inline <think> block to reasoning
+						// instead of the post body (DeepSeek via Bifrost on this path).
+						text, reasoning := thinkF.feed(content)
+						if reasoning != "" {
 							output <- llm.TextStreamEvent{
-								Type: llm.EventTypeReasoningEnd,
-								Value: llm.ReasoningData{
-									Text:      reasoningBuffer.String(),
-									Signature: reasoningSignature,
-								},
+								Type:  llm.EventTypeReasoning,
+								Value: reasoning,
 							}
-							reasoningComplete = true
+							reasoningBuffer.WriteString(reasoning)
 						}
-						output <- llm.TextStreamEvent{
-							Type:  llm.EventTypeText,
-							Value: content,
+						if text != "" {
+							// Emit reasoning end before first text if we have accumulated reasoning
+							if !reasoningComplete && reasoningBuffer.Len() > 0 {
+								output <- llm.TextStreamEvent{
+									Type: llm.EventTypeReasoningEnd,
+									Value: llm.ReasoningData{
+										Text:      reasoningBuffer.String(),
+										Signature: reasoningSignature,
+									},
+								}
+								reasoningComplete = true
+							}
+							output <- llm.TextStreamEvent{
+								Type:  llm.EventTypeText,
+								Value: text,
+							}
 						}
 					}
 				}
@@ -725,6 +742,33 @@ func (b *LLM) streamChat(request llm.CompletionRequest, cfg llm.LanguageModelCon
 						Value: usage,
 					}
 				}
+			}
+		}
+	}
+
+	// [ariadna-fork] Drain any bytes the think filter held back at end of stream.
+	if text, reasoning := thinkF.flush(); reasoning != "" || text != "" {
+		if reasoning != "" {
+			output <- llm.TextStreamEvent{
+				Type:  llm.EventTypeReasoning,
+				Value: reasoning,
+			}
+			reasoningBuffer.WriteString(reasoning)
+		}
+		if text != "" {
+			if !reasoningComplete && reasoningBuffer.Len() > 0 {
+				output <- llm.TextStreamEvent{
+					Type: llm.EventTypeReasoningEnd,
+					Value: llm.ReasoningData{
+						Text:      reasoningBuffer.String(),
+						Signature: reasoningSignature,
+					},
+				}
+				reasoningComplete = true
+			}
+			output <- llm.TextStreamEvent{
+				Type:  llm.EventTypeText,
+				Value: text,
 			}
 		}
 	}

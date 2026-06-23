@@ -647,6 +647,7 @@ func (a *API) handleFetchModelsForService(c *gin.Context) {
 		svc.Type == llm.ServiceTypeOpenAI ||
 		svc.Type == llm.ServiceTypeAzure ||
 		svc.Type == llm.ServiceTypeOpenAICompatible ||
+		svc.Type == llm.ServiceTypeDeepSeek || // [ariadna-fork] OpenAI-compatible /models
 		svc.Type == llm.ServiceTypeGemini ||
 		svc.Type == llm.ServiceTypeVertex
 	if !supportsModelFetching {

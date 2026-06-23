@@ -116,7 +116,9 @@ func (b *Builder) WithLLMContextRequestingUser(user *model.User) llm.ContextOpti
 			tz := user.GetPreferredTimezone()
 			loc, err := time.LoadLocation(tz)
 			if err == nil && loc != nil {
-				c.Time = time.Now().In(loc).Format(time.RFC1123)
+				// [ariadna-fork] date-only (no time-of-day) for DeepSeek prefix-cache
+				// stability; see llm/context.go NewContext for rationale.
+				c.Time = time.Now().In(loc).Format("Monday, 02 Jan 2006 MST")
 			}
 		}
 	}

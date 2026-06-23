@@ -1,6 +1,7 @@
 {
   "id": "mattermost-ai",
   "name": "Agents",
+  "version": "2.0.5+ariadna.2",
   "description": "",
   "homepage_url": "https://github.com/mattermost/mattermost-plugin-agents",
   "support_url": "https://github.com/mattermost/mattermost-plugin-agents/issues",

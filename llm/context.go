@@ -54,7 +54,10 @@ type ContextOption func(*Context)
 // NewContext creates a new Context with the given options
 func NewContext(opts ...ContextOption) *Context {
 	c := &Context{
-		Time: time.Now().UTC().Format(time.RFC1123),
+		// [ariadna-fork] date-only (no time-of-day) so the system-prompt prefix
+		// stays stable across requests within a day, letting DeepSeek prefix-caching
+		// hit the conversation history. RFC1123 includes seconds -> cache miss every turn.
+		Time: time.Now().UTC().Format("Monday, 02 Jan 2006 MST"),
 	}
 
 	for _, opt := range opts {
